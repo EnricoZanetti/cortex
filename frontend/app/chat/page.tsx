@@ -1,9 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ChatEvent, ChatModel, Citation, chatHealth, listChatModels, streamChat } from "../../lib/api";
+import { useAuth } from "../../lib/auth-context";
+import { getStoredApiKey } from "../settings/page";
 
 /** One tool invocation, shown inline so the user sees the agent's reasoning path. */
 interface ToolActivity {
@@ -91,6 +95,8 @@ const SPECIFIC_SUGGESTIONS: Suggestion[] = [
 ];
 
 export default function ChatPage() {
+  const { user, loading: authLoading, refresh: refreshUser } = useAuth();
+  const router = useRouter();
   const [models, setModels] = useState<ChatModel[]>([]);
   const [model, setModel] = useState<string>("");
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -219,6 +225,7 @@ export default function ChatPage() {
       } finally {
         setBusy(false);
         abortRef.current = null;
+        void refreshUser();
       }
     },
     [busy, model, selected, modelUsable, apiKeys, turns, kbReady],
@@ -228,6 +235,11 @@ export default function ChatPage() {
     abortRef.current?.abort();
     setBusy(false);
   }
+
+  if (authLoading || !user) return null;
+
+  const quotaExhausted =
+    user.role !== "admin" && user.free_runs_remaining <= 0 && !getStoredApiKey();
 
   return (
     <section className="panel chat-panel">

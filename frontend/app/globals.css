@@ -272,6 +272,15 @@ th {
   color: var(--muted);
 }
 
+.footer a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.footer a:hover {
+  color: var(--text);
+}
+
 .toolbar {
   display: flex;
   justify-content: space-between;

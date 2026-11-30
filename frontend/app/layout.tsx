@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { AuthProvider } from "../lib/auth-context";
 import { Nav } from "./nav";
 
 export const metadata: Metadata = {
@@ -27,7 +28,12 @@ export default function RootLayout({
           <Nav />
         </header>
         <main className="container">{children}</main>
-        <footer className="footer">Built by Enrico Zanetti</footer>
+        <footer className="footer">
+          Built by{" "}
+          <a href="https://enricozanetti.dev" target="_blank" rel="noopener noreferrer">
+            ezan
+          </a>
+        </footer>
       </body>
     </html>
   );
