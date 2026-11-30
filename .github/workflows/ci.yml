@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
 
 jobs:
@@ -97,3 +97,51 @@ jobs:
         with:
           context: ./frontend
           push: false
+
+  deploy:
+    name: Deploy to production
+    # Only a push to master deploys, never a pull request: PRs from forks must not reach
+    # the secrets or the server, and a red build must not ship.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: [backend, frontend, images]
+    runs-on: ubuntu-latest
+    environment: production
+    # Two quick pushes must not run two rebuilds on the VM at once; the newer one waits
+    # rather than cancelling a deploy halfway through.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # A pinned host key rather than ssh-keyscan at deploy time, which would trust
+          # whatever answers on that address.
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Pull and rebuild on the VM
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.DEPLOY_USER }}
+          APP_DIR: ${{ secrets.DEPLOY_PATH }}
+        # The server's .env already sets COMPOSE_FILE, so plain `docker compose` picks up
+        # the production overlay. --wait fails the job if a service does not come up
+        # healthy, instead of reporting success the moment containers are created.
+        # Old images are pruned because every rebuild leaves the previous ones behind
+        # and the VM's disk is small.
+        run: |
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "$SSH_USER@$HOST" bash -s -- "$APP_DIR" <<'SCRIPT'
+          set -euo pipefail
+          cd "$1"
+          git fetch --prune origin
+          git checkout master
+          git pull --ff-only origin master
+          docker compose up -d --build --wait --wait-timeout 300
+          docker image prune -f
+          git log -1 --oneline
+          SCRIPT
