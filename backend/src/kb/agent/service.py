@@ -64,8 +64,8 @@ class ChatService:
 
         The caller is an SSE response; an exception escaping here would truncate
         the stream with no explanation on the page, so every failure is converted
-        into a `TurnError` the UI can render. ``client_api_key``, when given, comes
-        from the browser's Settings page and is used for this turn only.
+        into a `TurnError` the UI can render. ``client_api_key``, when given, is the
+        visitor's own key from the browser and is used for this turn only.
         """
         try:
             model, api_key = catalog.resolve(model_id, client_api_key)
@@ -106,7 +106,7 @@ class ChatService:
 
             provider = self._build_provider(model.provider, api_key)
             async for event in provider.run(
-                model=model.id,
+                model=catalog.wire_id(model),
                 system=SYSTEM_PROMPT,
                 messages=messages,
                 tools=tools,
@@ -140,19 +140,28 @@ def _friendly_error(model: ModelSpec, exc: Exception) -> str:
     root = causes[0] if causes else exc
     text = str(root)
     lowered = text.lower()
+    # The free model runs on the operator's key, the others usually on the visitor's,
+    # so a key problem points at a different person depending on which it is.
+    key_hint = (
+        f"the server's {model.env_var}"
+        if model.is_free
+        else f"your {model.provider_label} key under 'API keys' (or {model.env_var})"
+    )
     if "connect" in lowered and "mcp" not in lowered:
-        return (
-            f"Could not reach {model.provider_label}. Check network access and that "
-            f"{model.env_var} is valid."
-        )
+        return f"Could not reach {model.provider_label}. Check network access and {key_hint}."
     if "authentication" in lowered or "401" in text or "api key" in lowered:
-        return f"{model.provider_label} rejected the API key. Check {model.env_var}."
+        return f"{model.provider_label} rejected the API key. Check {key_hint}."
     # Check quota before rate limiting: providers report an exhausted balance as a
     # 429 too, and "add credits" is a very different action from "retry shortly".
     if "credit" in lowered or "quota" in lowered or "billing" in lowered:
         return (
             f"The {model.provider_label} account has no remaining quota for "
             f"{model.label}. Add credits, or pick a model from another provider."
+        )
+    if model.is_free and ("rate limit" in lowered or "429" in text):
+        return (
+            "The free model is busy: it runs on a shared, rate-limited tier. Try again "
+            "in a minute, or add your own API key under 'API keys' and pick another model."
         )
     if "rate limit" in lowered or "429" in text:
         return f"{model.provider_label} is rate limiting this key. Try again shortly."

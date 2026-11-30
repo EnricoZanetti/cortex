@@ -58,16 +58,26 @@ citations. The model is theirs to choose.
 
 ### Choosing a model
 
-The picker lists models from three providers. Each provider is enabled by one
-environment variable, and **any subset may be configured**: models whose key is
-missing stay in the list, greyed out, labelled with the variable that would enable
-them. Nothing else breaks.
+The default is a **free open-weights model** (`openai/gpt-oss-120b` on Groq's free
+tier), served with the operator's `FREE_MODEL_API_KEY`. It costs nothing per question,
+but it is shared and rate limited. Any OpenAI-compatible host works: set
+`FREE_MODEL_BASE_URL` and `FREE_MODEL_ID`, as long as the model supports tool calling.
 
-| Provider | Variable | Models |
+The paid models run on **the visitor's own key**. The chat page has an *API keys* panel;
+keys are kept in the browser's local storage, sent with each message, used for that
+request only and never stored or logged server-side. A model whose key is missing stays
+in the picker, labelled "add your key".
+
+| Provider | Visitor's key | Models |
 | --- | --- | --- |
-| Anthropic | `ANTHROPIC_API_KEY` | Claude Opus 5, Claude Sonnet 5, Claude Haiku 4.5 |
-| OpenAI | `OPENAI_API_KEY` | GPT-5.6 Luna, GPT-5.4 (this key also drives embeddings) |
-| Google | `GOOGLE_API_KEY` | Gemini 2.5 Pro, Gemini 2.5 Flash |
+| Anthropic | Anthropic key | Claude Opus 5, Claude Sonnet 5, Claude Haiku 4.5 |
+| OpenAI | OpenAI key | GPT-5.6 Luna, GPT-5.4 |
+| Google | Google AI key | Gemini 2.5 Pro, Gemini 2.5 Flash |
+
+The operator's own `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `GOOGLE_API_KEY` serve chat
+only when `CHAT_SHARE_SERVER_KEYS=true`. It is off by default because `OPENAI_API_KEY`
+is also needed for embeddings, and setting it for that must not open a billed chat to
+anyone who loads the page. Turn it on for a private, single-user setup.
 
 Adding a model is a one-line entry in `backend/src/kb/agent/catalog.py`. Adding a
 whole provider is one adapter in `providers.py` implementing a single method.

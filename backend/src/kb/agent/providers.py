@@ -137,12 +137,13 @@ class AnthropicProvider:
 
 
 class OpenAIProvider:
-    """GPT models, via the OpenAI Chat Completions API."""
+    """GPT models via the OpenAI Chat Completions API, and any host speaking the same
+    dialect (the free model's host) when given a ``base_url``."""
 
-    def __init__(self, api_key: str) -> None:
+    def __init__(self, api_key: str, base_url: str | None = None) -> None:
         from openai import AsyncOpenAI
 
-        self._client = AsyncOpenAI(api_key=api_key)
+        self._client = AsyncOpenAI(api_key=api_key, base_url=base_url)
 
     async def run(
         self,
@@ -186,7 +187,16 @@ class OpenAIProvider:
                 yield TurnDone(stop_reason=choice.finish_reason)
                 return
 
-            history.append(message.model_dump(exclude_none=True))
+            # Rebuilt by hand rather than echoing model_dump(): compatible hosts add
+            # their own fields (Groq returns `reasoning` for gpt-oss) and some reject
+            # unknown ones when they come back in the history.
+            history.append(
+                {
+                    "role": "assistant",
+                    "content": message.content or "",
+                    "tool_calls": [call.model_dump() for call in message.tool_calls],
+                }
+            )
             for call in message.tool_calls:
                 # The SDK's tool-call union also covers OpenAI's "custom" tool type,
                 # which has no .function; we only ever declare function tools.
@@ -302,6 +312,7 @@ def _safe_json(raw: str | None) -> dict[str, Any]:
 def build_provider(provider: str, api_key: str) -> ChatProvider:
     """Instantiate the adapter for a provider name."""
     builders: dict[str, Callable[[str], ChatProvider]] = {
+        "free": lambda key: OpenAIProvider(key, base_url=get_settings().free_model_base_url),
         "anthropic": AnthropicProvider,
         "openai": OpenAIProvider,
         "google": GoogleProvider,

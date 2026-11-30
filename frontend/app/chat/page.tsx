@@ -28,6 +28,26 @@ interface Suggestion {
   hint: string;
 }
 
+/** Providers whose models run on the visitor's own key. */
+const KEYED_PROVIDERS: { id: string; label: string; placeholder: string }[] = [
+  { id: "anthropic", label: "Anthropic", placeholder: "sk-ant-..." },
+  { id: "openai", label: "OpenAI", placeholder: "sk-..." },
+  { id: "google", label: "Google", placeholder: "AIza..." },
+];
+
+// Keys live only in this browser: the operator pays for nothing but the free model, so a
+// visitor who wants a paid one brings their own key, and the server never stores it.
+const KEYS_STORAGE = "cortex.apiKeys";
+
+function loadKeys(): Record<string, string> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(KEYS_STORAGE) ?? "{}");
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
 const GENERAL_SUGGESTIONS: Suggestion[] = [
   {
     question: "What documents do we have about onboarding?",
@@ -77,11 +97,26 @@ export default function ChatPage() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [apiKeys, setApiKeys] = useState<Record<string, string>>({});
+  const [showKeys, setShowKeys] = useState(false);
   // The knowledge base runs on a free-tier deploy that spins down when idle. This tracks
   // that separately from `loadError` so a cold start reads as "getting ready", not a fault.
   const [kbReady, setKbReady] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setApiKeys(loadKeys());
+  }, []);
+
+  function updateKey(provider: string, value: string) {
+    setApiKeys((current) => {
+      const next = { ...current, [provider]: value.trim() };
+      if (!next[provider]) delete next[provider];
+      localStorage.setItem(KEYS_STORAGE, JSON.stringify(next));
+      return next;
+    });
+  }
 
   useEffect(() => {
     listChatModels()
@@ -138,11 +173,17 @@ export default function ChatPage() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [turns]);
 
-  const availableModels = useMemo(() => models.filter((entry) => entry.available), [models]);
+  const isUsable = useCallback(
+    (entry: ChatModel) => entry.available || Boolean(apiKeys[entry.provider]),
+    [apiKeys],
+  );
+  const availableModels = useMemo(() => models.filter(isUsable), [models, isUsable]);
+  const selected = models.find((entry) => entry.id === model);
+  const modelUsable = selected ? isUsable(selected) : false;
 
   const send = useCallback(
     async (question: string) => {
-      if (!question.trim() || busy || !model || !kbReady) return;
+      if (!question.trim() || busy || !selected || !modelUsable || !kbReady) return;
 
       const history = [
         ...turns.map((turn) => ({ role: turn.role, content: turn.content })),
@@ -167,7 +208,8 @@ export default function ChatPage() {
         );
 
       try {
-        for await (const event of streamChat(model, history, controller.signal)) {
+        const apiKey = apiKeys[selected.provider];
+        for await (const event of streamChat(model, history, apiKey, controller.signal)) {
           applyEvent(event, patch);
         }
       } catch (error) {
@@ -179,7 +221,7 @@ export default function ChatPage() {
         abortRef.current = null;
       }
     },
-    [busy, model, turns, kbReady],
+    [busy, model, selected, modelUsable, apiKeys, turns, kbReady],
   );
 
   function stop() {
@@ -191,8 +233,8 @@ export default function ChatPage() {
     <section className="panel chat-panel">
       <div className="toolbar">
         <h2 style={{ margin: 0 }}>Ask Cortex</h2>
-        <div>
-          <label htmlFor="model" style={{ display: "inline", marginRight: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <label htmlFor="model" style={{ display: "inline", margin: 0 }}>
             Model
           </label>
           <select
@@ -203,14 +245,50 @@ export default function ChatPage() {
             disabled={busy}
           >
             {models.map((entry) => (
-              <option key={entry.id} value={entry.id} disabled={!entry.available}>
+              <option key={entry.id} value={entry.id} disabled={!isUsable(entry)}>
                 {entry.provider_label} · {entry.label}
-                {entry.available ? "" : ` (set ${entry.requires_env_var})`}
+                {isUsable(entry)
+                  ? ""
+                  : entry.requires_user_key
+                    ? " (add your key)"
+                    : ` (set ${entry.requires_env_var})`}
               </option>
             ))}
           </select>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => setShowKeys((open) => !open)}
+            aria-expanded={showKeys}
+          >
+            API keys{Object.keys(apiKeys).length ? ` (${Object.keys(apiKeys).length})` : ""}
+          </button>
         </div>
       </div>
+
+      {showKeys && (
+        <div className="notice ok" style={{ display: "grid", gap: 8 }}>
+          <div>
+            The default model is free. To use Claude, GPT or Gemini, add your own key for
+            that provider. Keys are kept only in this browser and sent with each message;
+            the server uses them for that request and never stores them.
+          </div>
+          {KEYED_PROVIDERS.map((provider) => (
+            <div key={provider.id}>
+              <label htmlFor={`key-${provider.id}`}>{provider.label}</label>
+              <input
+                id={`key-${provider.id}`}
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={provider.placeholder}
+                value={apiKeys[provider.id] ?? ""}
+                onChange={(event) => updateKey(provider.id, event.target.value)}
+              />
+            </div>
+          ))}
+        </div>
+      )}
 
       {!kbReady && (
         <div className="notice ok">Getting things ready, this can take up to a minute…</div>
@@ -218,9 +296,14 @@ export default function ChatPage() {
       {loadError && <div className="notice error">Could not load models: {loadError}</div>}
       {!loadError && models.length > 0 && availableModels.length === 0 && (
         <div className="notice error">
-          No chat model is configured. Set at least one of{" "}
-          {[...new Set(models.map((entry) => entry.requires_env_var))].join(", ")} in the
-          environment and restart the API.
+          No chat model is available. Add your own key under API keys, or ask the operator to
+          set FREE_MODEL_API_KEY for the free model.
+        </div>
+      )}
+      {selected && !modelUsable && availableModels.length > 0 && (
+        <div className="notice error">
+          {selected.label} needs your own {selected.provider_label} key: add it under API
+          keys, or pick another model.
         </div>
       )}
 
@@ -241,7 +324,7 @@ export default function ChatPage() {
                   className="secondary"
                   title={suggestion.hint}
                   onClick={() => void send(suggestion.question)}
-                  disabled={busy || !kbReady || availableModels.length === 0}
+                  disabled={busy || !kbReady || !modelUsable}
                 >
                   {suggestion.question}
                 </button>
@@ -258,7 +341,7 @@ export default function ChatPage() {
                   className="secondary"
                   title={suggestion.hint}
                   onClick={() => void send(suggestion.question)}
-                  disabled={busy || !kbReady || availableModels.length === 0}
+                  disabled={busy || !kbReady || !modelUsable}
                 >
                   {suggestion.question}
                 </button>
@@ -329,14 +412,14 @@ export default function ChatPage() {
           value={input}
           placeholder="Ask about a policy, a process, or a product…"
           onChange={(event) => setInput(event.target.value)}
-          disabled={busy || !kbReady || availableModels.length === 0}
+          disabled={busy || !kbReady || !modelUsable}
         />
         {busy ? (
           <button type="button" className="secondary" onClick={stop}>
             Stop
           </button>
         ) : (
-          <button type="submit" disabled={!input.trim() || !kbReady || availableModels.length === 0}>
+          <button type="submit" disabled={!input.trim() || !kbReady || !modelUsable}>
             Send
           </button>
         )}

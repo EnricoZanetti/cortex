@@ -77,7 +77,16 @@ class TestCatalogue:
 
     def test_providers_span_the_major_vendors(self) -> None:
         """The brief asks for a choice between popular models, not one vendor."""
-        assert {model.provider for model in catalog.MODELS} == {"anthropic", "openai", "google"}
+        assert {model.provider for model in catalog.MODELS} == {
+            "free",
+            "anthropic",
+            "openai",
+            "google",
+        }
+
+    def test_the_free_model_comes_first(self) -> None:
+        """It is the default, because it is the only one that costs the operator nothing."""
+        assert catalog.MODELS[0].is_free
 
     def test_unknown_model_lists_the_valid_ones(self, monkeypatch: pytest.MonkeyPatch) -> None:
         with pytest.raises(catalog.ModelNotAvailableError) as excinfo:
@@ -92,6 +101,7 @@ class TestCatalogue:
         with pytest.raises(catalog.ModelNotAvailableError) as excinfo:
             catalog.resolve("claude-opus-5")
         assert "ANTHROPIC_API_KEY" in str(excinfo.value)
+        assert "API keys" in str(excinfo.value)
 
     def test_default_is_the_first_configured_model(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(
@@ -106,6 +116,46 @@ class TestCatalogue:
     ) -> None:
         monkeypatch.setattr(catalog, "provider_api_key", lambda provider: None)
         assert catalog.default_model() is None
+
+
+class TestKeyPolicy:
+    """The operator pays for nothing but the free model unless they opt in."""
+
+    @pytest.fixture
+    def settings(self, monkeypatch: pytest.MonkeyPatch) -> Any:
+        from pydantic import SecretStr
+
+        from kb.config import get_settings
+
+        settings = get_settings()
+        monkeypatch.setattr(settings, "free_model_api_key", SecretStr("free-key"))
+        monkeypatch.setattr(settings, "anthropic_api_key", SecretStr("server-key"))
+        monkeypatch.setattr(settings, "chat_share_server_keys", False)
+        return settings
+
+    def test_server_keys_for_paid_models_are_not_shared_by_default(self, settings: Any) -> None:
+        assert catalog.provider_api_key("anthropic") is None
+        with pytest.raises(catalog.ModelNotAvailableError):
+            catalog.resolve("claude-opus-5")
+
+    def test_sharing_is_an_explicit_opt_in(
+        self, settings: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "chat_share_server_keys", True)
+        assert catalog.resolve("claude-opus-5")[1] == "server-key"
+
+    def test_a_visitor_key_enables_a_paid_model(self, settings: Any) -> None:
+        assert catalog.resolve("claude-opus-5", " user-key ")[1] == "user-key"
+
+    def test_the_free_model_is_the_default(self, settings: Any) -> None:
+        default = catalog.default_model()
+        assert default is not None
+        assert default.is_free
+
+    def test_the_free_model_always_uses_the_server_key(self, settings: Any) -> None:
+        model, key = catalog.resolve("free-open-model", "user-key")
+        assert key == "free-key"
+        assert catalog.wire_id(model) == settings.free_model_id
 
 
 # --- citations -------------------------------------------------------------------

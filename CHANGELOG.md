@@ -11,8 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Single-VM production deployment: `docker-compose.prod.yml` overlay with a Caddy reverse
   proxy (`deploy/Caddyfile`) for automatic HTTPS, no published ports besides 80/443, and
   restart policies on every service.
+- Free default chat model: an open-weights model on a free OpenAI-compatible host
+  (`openai/gpt-oss-120b` on Groq by default), configured with `FREE_MODEL_API_KEY`,
+  `FREE_MODEL_BASE_URL` and `FREE_MODEL_ID`.
+- Bring-your-own-key: an *API keys* panel in the chat page. Keys stay in the browser and
+  are sent per request; the server never stores them.
 
 ### Changed
+- Paid chat models (Claude, GPT, Gemini) no longer use the operator's keys unless
+  `CHAT_SHARE_SERVER_KEYS=true`, so a public deployment cannot run up the operator's bill.
 - README deployment section now documents the single-VM setup only, with a live demo link
   and Oracle Cloud firewall notes.
 

@@ -99,9 +99,15 @@ class ChatModelOut(BaseModel):
     provider: str
     provider_label: str
     description: str
-    available: bool = Field(description="False when the provider's API key is not configured.")
+    available: bool = Field(
+        description="True when the server can serve this model without the visitor's key."
+    )
     requires_env_var: str = Field(
         description="Environment variable that supplies this provider's API key."
+    )
+    requires_user_key: bool = Field(
+        default=False,
+        description="True when the visitor must send their own key to use this model.",
     )
 
 

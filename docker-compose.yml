@@ -46,9 +46,14 @@ services:
       QDRANT_COLLECTION: ${QDRANT_COLLECTION:-kb_chunks}
       MCP_API_KEY: ${MCP_API_KEY:?MCP_API_KEY must be set in .env}
       # Optional: only required when EMBEDDING_PROVIDER=openai, which the app enforces.
-      # Also serves the OpenAI chat models.
+      # Serves the OpenAI chat models only when CHAT_SHARE_SERVER_KEYS is true.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      # Chat providers. Any subset may be set; unset ones are greyed out in the picker.
+      # The default chat model: free-tier, OpenAI-compatible, served with this key.
+      FREE_MODEL_API_KEY: ${FREE_MODEL_API_KEY:-}
+      FREE_MODEL_BASE_URL: ${FREE_MODEL_BASE_URL:-https://api.groq.com/openai/v1}
+      FREE_MODEL_ID: ${FREE_MODEL_ID:-openai/gpt-oss-120b}
+      # Paid chat models run on the visitor's own key unless this is true.
+      CHAT_SHARE_SERVER_KEYS: ${CHAT_SHARE_SERVER_KEYS:-false}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
       MCP_SERVER_URL: ${MCP_SERVER_URL:-http://mcp:8080/mcp}

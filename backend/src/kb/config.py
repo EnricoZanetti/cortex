@@ -51,7 +51,8 @@ class Settings(BaseSettings):
     openai_api_key: SecretStr = Field(
         default=SecretStr(""),
         description=(
-            "Required when embedding_provider='openai'. Also enables the OpenAI chat models."
+            "Required when embedding_provider='openai'. Serves the OpenAI chat models only "
+            "when chat_share_server_keys is on."
         ),
     )
     embedding_model: str = Field(default="text-embedding-3-small")
@@ -86,13 +87,39 @@ class Settings(BaseSettings):
     )
 
     # --- Chat assistant ------------------------------------------------------------
-    # One key per provider. A provider with no key simply has its models greyed out in
-    # the picker, so the app runs with any subset of these configured (including none).
+    # The default model is an open-weights one on a free hosted tier, so a public
+    # deployment costs the operator nothing per question. The paid vendors are served
+    # with the visitor's own key, sent from the browser on each turn.
+    free_model_api_key: SecretStr | None = Field(
+        default=None,
+        description=(
+            "Key for the free-tier, OpenAI-compatible endpoint serving the default model "
+            "(a Groq key by default). Shared by every visitor."
+        ),
+    )
+    free_model_base_url: str = Field(
+        default="https://api.groq.com/openai/v1",
+        description="OpenAI-compatible base URL of the free model's host.",
+    )
+    free_model_id: str = Field(
+        default="openai/gpt-oss-120b",
+        description="Model name on the free host. It must support tool calling.",
+    )
+    chat_share_server_keys: bool = Field(
+        default=False,
+        description=(
+            "When true, the operator's ANTHROPIC/OPENAI/GOOGLE keys serve the paid chat "
+            "models for every visitor. Off by default because OPENAI_API_KEY is also "
+            "needed for embeddings, and setting it for that must not open a billed chat "
+            "to anyone who loads the page."
+        ),
+    )
+    # One key per paid provider, used for chat only when chat_share_server_keys is on.
     anthropic_api_key: SecretStr | None = Field(
-        default=None, description="Enables the Claude chat models."
+        default=None, description="Enables the Claude chat models when shared."
     )
     google_api_key: SecretStr | None = Field(
-        default=None, description="Enables the Gemini chat models."
+        default=None, description="Enables the Gemini chat models when shared."
     )
     chat_max_tool_iterations: int = Field(
         default=8,

@@ -39,8 +39,9 @@ class ChatRequest(BaseModel):
         default=None,
         max_length=512,
         description=(
-            "Personal API key for the model's provider, from the browser's Settings page. "
-            "Used for this turn only; never persisted or logged server-side."
+            "The visitor's own API key for the model's provider, kept in their browser. "
+            "Used for this turn only; never persisted or logged server-side. Ignored for "
+            "the free model."
         ),
     )
 
@@ -49,9 +50,9 @@ class ChatRequest(BaseModel):
 def list_models() -> ChatModelsOut:
     """List the selectable models and whether each one is usable.
 
-    Unavailable models are still returned, with the environment variable that
-    would enable them, so the UI can grey them out and explain why rather than
-    hiding a model an operator thought they had configured.
+    Models the server will not pay for are still returned, flagged as needing the
+    visitor's own key, so the UI can offer them once a key is entered instead of
+    hiding them.
     """
     current = default_model()
     return ChatModelsOut(
@@ -64,6 +65,7 @@ def list_models() -> ChatModelsOut:
                 description=model.description,
                 available=is_available(model),
                 requires_env_var=model.env_var,
+                requires_user_key=not model.is_free and not is_available(model),
             )
             for model in MODELS
         ],

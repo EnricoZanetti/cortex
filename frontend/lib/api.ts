@@ -116,8 +116,11 @@ export interface ChatModel {
   provider: string;
   provider_label: string;
   description: string;
+  /** True when the server serves this model without the visitor's own key. */
   available: boolean;
   requires_env_var: string;
+  /** True when the visitor must supply their own key for this model's provider. */
+  requires_user_key: boolean;
 }
 
 export interface ChatModelList {
@@ -174,16 +177,19 @@ export function chatHealth(): Promise<ChatHealth> {
  *
  * Uses fetch + a ReadableStream rather than EventSource because EventSource
  * cannot issue a POST, and the conversation history has to go in the body.
+ * `apiKey` is the visitor's own key for the model's provider; the API uses it for
+ * this turn only and never stores it.
  */
 export async function* streamChat(
   model: string,
   messages: { role: string; content: string }[],
+  apiKey?: string,
   signal?: AbortSignal,
 ): AsyncGenerator<ChatEvent> {
   const response = await fetch(`${API_URL}/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model, messages }),
+    body: JSON.stringify({ model, messages, api_key: apiKey || undefined }),
     signal,
   });
 
