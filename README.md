@@ -492,13 +492,15 @@ Free Ampere capacity is often exhausted in popular regions; upgrading the accoun
 You Go (still free within the Always Free limits) gets priority on capacity and also stops
 Oracle reclaiming idle Always Free instances.
 
-Since the deployed app is reachable by anyone with the URL, an operator funds every visitor's
-chat usage by default. `/chat` already accepts an `api_key` field per request and
-`resolve()` in `kb/agent/catalog.py` prefers it over the operator's own key, never
-persisting or logging it server-side; a "bring your own key" UI (a field kept in the
-browser's local storage) is the natural frontend addition on top of that, not yet built.
-The MCP bearer token stays a single shared secret regardless; it gates the retrieval
-tools, not the chat providers.
+The deployed app is reachable by anyone with the URL, so the chat is set up to cost the
+operator nothing per visitor. The default model runs on a free tier with
+`FREE_MODEL_API_KEY`. The paid models run on the visitor's own key, entered in the chat
+page's *API keys* panel and sent per request; the server never stores or logs it. The
+operator's paid keys stay out of the chat unless `CHAT_SHARE_SERVER_KEYS=true` (see
+[Choosing a model](#choosing-a-model)). On the VM, set `FREE_MODEL_API_KEY` in `.env`
+before `make up`. Without it, the free model shows as unavailable and visitors can chat
+only with a key of their own. The MCP bearer token stays a single shared secret
+regardless; it gates the retrieval tools, not the chat providers.
 
 ---
 
