@@ -146,7 +146,10 @@ class Settings(BaseSettings):
     free_runs_per_user: int = Field(
         default=3,
         ge=0,
-        description="Free /chat turns a new signup gets on the operator's own provider keys.",
+        description=(
+            "Free /chat turns a new signup gets on paid models served with the operator's "
+            "shared keys. The free model never spends one."
+        ),
     )
     admin_email: SecretStr | None = Field(
         default=None,

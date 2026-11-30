@@ -241,7 +241,6 @@ export async function* streamChat(
   model: string,
   messages: { role: string; content: string }[],
   apiKey?: string,
-  apiKey?: string,
   signal?: AbortSignal,
 ): AsyncGenerator<ChatEvent> {
   const response = await fetch(`${API_URL}/chat`, {

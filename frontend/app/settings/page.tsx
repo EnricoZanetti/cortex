@@ -2,42 +2,23 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { KEYED_PROVIDERS, loadKeys, storeKey } from "../../lib/api-keys";
 import { useAuth } from "../../lib/auth-context";
-
-const API_KEY_STORAGE = "cortex_api_key";
-
-export function getStoredApiKey(): string {
-  if (typeof window === "undefined") return "";
-  return window.localStorage.getItem(API_KEY_STORAGE) ?? "";
-}
 
 export default function SettingsPage() {
   const { user, loading, refresh } = useAuth();
   const router = useRouter();
-  const [apiKey, setApiKey] = useState("");
-  const [saved, setSaved] = useState(false);
+  const [apiKeys, setApiKeys] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!loading && !user) router.push("/login");
   }, [loading, user, router]);
 
   useEffect(() => {
-    setApiKey(getStoredApiKey());
+    setApiKeys(loadKeys());
   }, []);
 
   if (loading || !user) return null;
-
-  function save(event: React.FormEvent) {
-    event.preventDefault();
-    window.localStorage.setItem(API_KEY_STORAGE, apiKey.trim());
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
-  }
-
-  function clear() {
-    window.localStorage.removeItem(API_KEY_STORAGE);
-    setApiKey("");
-  }
 
   return (
     <section className="panel" style={{ maxWidth: 480, margin: "0 auto" }}>
@@ -48,33 +29,33 @@ export default function SettingsPage() {
         {user.role === "admin" ? (
           <>; admin account, unlimited chat turns.</>
         ) : (
-          <>; {user.free_runs_remaining} free chat turn(s) remaining.</>
+          <>; {user.free_runs_remaining} free chat turn(s) remaining on paid models.</>
         )}
       </div>
 
-      <h3 style={{ marginBottom: 4 }}>Your own API key</h3>
+      <h3 style={{ marginBottom: 4 }}>Your own API keys</h3>
       <p className="muted">
-        Once your free turns run out, add a personal API key for the chosen model's
-        provider to keep chatting on your own account. Stored only in this browser;
-        never sent anywhere except with your own chat requests.
+        The default model is free and never uses up your turns. To use Claude, GPT or
+        Gemini on your own account, add a key for that provider. Keys are stored only in
+        this browser and sent only with your own chat requests; the server never stores
+        them. Changes are saved as you type.
       </p>
-      <form onSubmit={save}>
-        <label htmlFor="apiKey">Personal API key</label>
-        <input
-          id="apiKey"
-          type="password"
-          value={apiKey}
-          onChange={(event) => setApiKey(event.target.value)}
-          placeholder="sk-..."
-        />
-        <div style={{ display: "flex", gap: 8 }}>
-          <button type="submit">Save</button>
-          <button type="button" className="secondary" onClick={clear}>
-            Clear
-          </button>
+      {KEYED_PROVIDERS.map((provider) => (
+        <div key={provider.id}>
+          <label htmlFor={`settings-key-${provider.id}`}>{provider.label}</label>
+          <input
+            id={`settings-key-${provider.id}`}
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={provider.placeholder}
+            value={apiKeys[provider.id] ?? ""}
+            onChange={(event) =>
+              setApiKeys((current) => storeKey(current, provider.id, event.target.value))
+            }
+          />
         </div>
-        {saved && <div className="notice ok">Saved.</div>}
-      </form>
+      ))}
 
       <button
         type="button"

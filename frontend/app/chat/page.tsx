@@ -7,7 +7,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ChatEvent, ChatModel, Citation, chatHealth, listChatModels, streamChat } from "../../lib/api";
 import { useAuth } from "../../lib/auth-context";
-import { getStoredApiKey } from "../settings/page";
+import { KEYED_PROVIDERS, loadKeys, storeKey } from "../../lib/api-keys";
 
 /** One tool invocation, shown inline so the user sees the agent's reasoning path. */
 interface ToolActivity {
@@ -30,26 +30,6 @@ interface Turn {
 interface Suggestion {
   question: string;
   hint: string;
-}
-
-/** Providers whose models run on the visitor's own key. */
-const KEYED_PROVIDERS: { id: string; label: string; placeholder: string }[] = [
-  { id: "anthropic", label: "Anthropic", placeholder: "sk-ant-..." },
-  { id: "openai", label: "OpenAI", placeholder: "sk-..." },
-  { id: "google", label: "Google", placeholder: "AIza..." },
-];
-
-// Keys live only in this browser: the operator pays for nothing but the free model, so a
-// visitor who wants a paid one brings their own key, and the server never stores it.
-const KEYS_STORAGE = "cortex.apiKeys";
-
-function loadKeys(): Record<string, string> {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(KEYS_STORAGE) ?? "{}");
-    return parsed && typeof parsed === "object" ? parsed : {};
-  } catch {
-    return {};
-  }
 }
 
 const GENERAL_SUGGESTIONS: Suggestion[] = [
@@ -116,13 +96,12 @@ export default function ChatPage() {
   }, []);
 
   function updateKey(provider: string, value: string) {
-    setApiKeys((current) => {
-      const next = { ...current, [provider]: value.trim() };
-      if (!next[provider]) delete next[provider];
-      localStorage.setItem(KEYS_STORAGE, JSON.stringify(next));
-      return next;
-    });
+    setApiKeys((current) => storeKey(current, provider, value));
   }
+
+  useEffect(() => {
+    if (!authLoading && !user) router.push("/login");
+  }, [authLoading, user, router]);
 
   useEffect(() => {
     listChatModels()
@@ -228,7 +207,7 @@ export default function ChatPage() {
         void refreshUser();
       }
     },
-    [busy, model, selected, modelUsable, apiKeys, turns, kbReady],
+    [busy, model, selected, modelUsable, apiKeys, turns, kbReady, refreshUser],
   );
 
   function stop() {
@@ -238,8 +217,16 @@ export default function ChatPage() {
 
   if (authLoading || !user) return null;
 
-  const quotaExhausted =
-    user.role !== "admin" && user.free_runs_remaining <= 0 && !getStoredApiKey();
+  // Mirrors the server's quota rule: only a paid model running on the operator's shared
+  // key spends a free turn. The free model and the visitor's own key never do.
+  const quotaExhausted = Boolean(
+    selected &&
+      user.role !== "admin" &&
+      user.free_runs_remaining <= 0 &&
+      selected.provider !== "free" &&
+      !apiKeys[selected.provider],
+  );
+  const canSend = modelUsable && !quotaExhausted;
 
   return (
     <section className="panel chat-panel">
@@ -302,6 +289,13 @@ export default function ChatPage() {
         </div>
       )}
 
+      {quotaExhausted && selected && (
+        <div className="notice error">
+          Your free turns on paid models are used up. Add your own {selected.provider_label} key
+          under API keys or in <Link href="/settings">Settings</Link>, or switch to the free
+          model.
+        </div>
+      )}
       {!kbReady && (
         <div className="notice ok">Getting things ready, this can take up to a minute…</div>
       )}
@@ -336,7 +330,7 @@ export default function ChatPage() {
                   className="secondary"
                   title={suggestion.hint}
                   onClick={() => void send(suggestion.question)}
-                  disabled={busy || !kbReady || !modelUsable}
+                  disabled={busy || !kbReady || !canSend}
                 >
                   {suggestion.question}
                 </button>
@@ -353,7 +347,7 @@ export default function ChatPage() {
                   className="secondary"
                   title={suggestion.hint}
                   onClick={() => void send(suggestion.question)}
-                  disabled={busy || !kbReady || !modelUsable}
+                  disabled={busy || !kbReady || !canSend}
                 >
                   {suggestion.question}
                 </button>
@@ -424,14 +418,14 @@ export default function ChatPage() {
           value={input}
           placeholder="Ask about a policy, a process, or a product…"
           onChange={(event) => setInput(event.target.value)}
-          disabled={busy || !kbReady || !modelUsable}
+          disabled={busy || !kbReady || !canSend}
         />
         {busy ? (
           <button type="button" className="secondary" onClick={stop}>
             Stop
           </button>
         ) : (
-          <button type="submit" disabled={!input.trim() || !kbReady || !modelUsable}>
+          <button type="submit" disabled={!input.trim() || !kbReady || !canSend}>
             Send
           </button>
         )}

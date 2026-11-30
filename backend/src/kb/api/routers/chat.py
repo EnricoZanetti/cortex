@@ -11,7 +11,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from kb.agent.catalog import MODELS, default_model, is_available
+from kb.agent.catalog import MODELS, MODELS_BY_ID, default_model, is_available
 from kb.agent.mcp_client import probe
 from kb.agent.service import ChatService
 from kb.api.schemas import ChatHealthOut, ChatModelOut, ChatModelsOut
@@ -115,15 +115,21 @@ async def chat(
     seconds, and the tool-call events are what let the UI show the agent choosing
     between the search tools while the user waits.
 
-    Quota: a turn that supplies its own ``api_key`` never touches the free-run
-    counter. The admin role (see ``kb.auth.bootstrap``) is exempt from the counter
-    entirely -- it always runs on the operator's own provider keys, which is the
-    account meant to be handed out for demos. Everyone else spends one free run per
-    turn that relies on the operator's keys, and is rejected once exhausted rather
-    than silently charged to the operator's account.
+    Quota: a free run is spent only when a paid model runs on the operator's shared
+    provider key (``CHAT_SHARE_SERVER_KEYS=true``), because that is the only turn
+    that costs the operator money. The free model, a turn with the visitor's own
+    ``api_key``, and a paid model the server cannot serve (the turn fails with an
+    actionable error instead) never touch the counter. The admin role (see
+    ``kb.auth.bootstrap``) is exempt entirely: it is the account meant to be handed
+    out for demos. Everyone else is rejected once exhausted rather than silently
+    charged to the operator's account.
     """
     using_own_key = bool((request.api_key or "").strip())
-    needs_quota = user.role != UserRole.ADMIN and not using_own_key
+    spec = MODELS_BY_ID.get(request.model)
+    on_operator_paid_key = (
+        spec is not None and not spec.is_free and not using_own_key and is_available(spec)
+    )
+    needs_quota = user.role != UserRole.ADMIN and on_operator_paid_key
     if needs_quota and not UserRepository(db).decrement_free_run(user.id):
         raise HTTPException(
             status_code=status.HTTP_402_PAYMENT_REQUIRED,

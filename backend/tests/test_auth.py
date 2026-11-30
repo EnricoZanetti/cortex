@@ -140,6 +140,38 @@ def test_free_runs_are_exhausted_then_a_personal_key_still_works(client: TestCli
     assert me_after["free_runs_remaining"] == 0, "a personal key must never touch the counter"
 
 
+def test_the_free_model_never_spends_a_free_run(client: TestClient) -> None:
+    token = client.post("/auth/signup", json=unique_signup()).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    payload = {"model": "free-open-model", "messages": [{"role": "user", "content": "hi"}]}
+
+    # More turns than the quota allows: the free model costs the operator nothing.
+    for _ in range(5):
+        assert client.post("/chat", json=payload, headers=headers).status_code == 200
+
+    me = client.get("/auth/me", headers=headers).json()
+    assert me["free_runs_remaining"] == 3
+
+
+def test_a_paid_model_without_a_shared_key_spends_no_free_run(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The operator has not opted in to sharing paid keys: the turn fails inside the
+    # stream with "add your own key", so charging a run for it would be wrong.
+    monkeypatch.setattr(
+        catalog,
+        "provider_api_key",
+        lambda provider: "operator-key" if provider == "free" else None,
+    )
+    token = client.post("/auth/signup", json=unique_signup()).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    payload = {"model": "claude-opus-5", "messages": [{"role": "user", "content": "hi"}]}
+
+    assert client.post("/chat", json=payload, headers=headers).status_code == 200
+    me = client.get("/auth/me", headers=headers).json()
+    assert me["free_runs_remaining"] == 3
+
+
 def test_admin_has_unlimited_free_runs(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     tag = uuid.uuid4().hex[:8]
     email = f"admin-{tag}@example.com"
