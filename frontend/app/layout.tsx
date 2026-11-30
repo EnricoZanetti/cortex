@@ -17,20 +17,23 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <AuthProvider>
-          <header className="header">
-            <div>
-              <h1>Cortex</h1>
-              <p>
-                Ask questions in plain language. Answers are grounded in the uploaded
-                documents and retrieved through the MCP server.
-              </p>
-            </div>
-            <Nav />
-          </header>
-          <main className="container">{children}</main>
-          <footer className="footer">Built by Enrico Zanetti</footer>
-        </AuthProvider>
+        <header className="header">
+          <div>
+            <h1>Cortex</h1>
+            <p>
+              Ask questions in plain language. Answers are grounded in the uploaded
+              documents and retrieved through the MCP server.
+            </p>
+          </div>
+          <Nav />
+        </header>
+        <main className="container">{children}</main>
+        <footer className="footer">
+          Built by{" "}
+          <a href="https://enricozanetti.dev" target="_blank" rel="noopener noreferrer">
+            ezan
+          </a>
+        </footer>
       </body>
     </html>
   );
