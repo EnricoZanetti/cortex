@@ -1,0 +1,23 @@
+# Reverse proxy for the single-VM deployment (docker-compose.prod.yml).
+# Hostnames come from SITE_DOMAIN, API_DOMAIN and MCP_DOMAIN in .env; Caddy obtains and
+# renews a certificate for each automatically once its DNS A record points at the VM.
+
+{$SITE_DOMAIN} {
+	reverse_proxy frontend:3000
+}
+
+# Chat answers and tool calls stream to the browser, so responses are flushed as they
+# arrive instead of buffered.
+{$API_DOMAIN} {
+	reverse_proxy api:8000 {
+		flush_interval -1
+	}
+}
+
+# Streamable HTTP may answer with an SSE stream; same reasoning as above. Caddy keeps the
+# original Host header, which is what MCP_ALLOWED_HOSTS is matched against.
+{$MCP_DOMAIN} {
+	reverse_proxy mcp:8080 {
+		flush_interval -1
+	}
+}

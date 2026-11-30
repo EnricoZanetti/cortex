@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Single-VM production deployment: `docker-compose.prod.yml` overlay with a Caddy reverse
+  proxy (`deploy/Caddyfile`) for automatic HTTPS, no published ports besides 80/443, and
+  restart policies on every service.
 
 ### Changed
 

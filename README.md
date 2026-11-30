@@ -443,6 +443,25 @@ since exercising it would mean spending money on every test run.
 
 ## Deployment
 
+### Single VM (recommended)
+
+The whole compose stack runs on one Linux VM with Docker, for example an Oracle Cloud
+Always Free Ampere A1 instance (ARM; every image used here is multi-arch).
+`docker-compose.prod.yml` layers a Caddy reverse proxy over the base file: Caddy is the
+only container with published ports, obtains HTTPS certificates itself, and routes one
+hostname each to the frontend, the API and the MCP server
+([deploy/Caddyfile](deploy/Caddyfile)). Postgres, Qdrant and uploads live on Docker
+volumes, and every service restarts after a crash or reboot.
+
+1. Point three DNS A records (site, API, MCP) at the VM and open TCP 80 and 443.
+2. Clone the repo, `cp .env.example .env`, fill the secrets, and uncomment the production
+   block (`COMPOSE_FILE`, `SITE_DOMAIN`, `API_DOMAIN`, `MCP_DOMAIN`). Also set
+   `NEXT_PUBLIC_API_URL=https://<API_DOMAIN>`, `CORS_ORIGINS=https://<SITE_DOMAIN>`,
+   `MCP_ALLOWED_HOSTS=<MCP_DOMAIN>,mcp:*` and a real `POSTGRES_PASSWORD`.
+3. `make up && make seed`, then `./scripts/check_mcp.sh https://<MCP_DOMAIN>/mcp`.
+
+### Render
+
 `render.yaml` is a Render blueprint deploying the API, the MCP server and the frontend as
 public URLs against managed Postgres and a Qdrant Cloud cluster. Both Python services run
 the same image with different start commands, identical to compose, so local and deployed

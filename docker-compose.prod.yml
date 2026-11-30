@@ -1,0 +1,63 @@
+# Production overlay for a single-VM deployment, layered over docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# or set COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml in the server's .env so
+# every make target picks it up unchanged.
+#
+# What changes from local dev:
+#   - Caddy is the only container reachable from outside. It terminates TLS with
+#     certificates it obtains and renews itself, and routes each hostname to one service.
+#   - Every other service loses its published port. Postgres and Qdrant run without
+#     authentication on the internal network, so publishing them on a public VM would
+#     expose the data; the app services are reached through Caddy only.
+#   - Everything restarts on failure and after a reboot.
+#
+# `!reset` needs Docker Compose 2.24 or newer.
+
+services:
+  postgres:
+    ports: !reset []
+    restart: unless-stopped
+
+  qdrant:
+    ports: !reset []
+    restart: unless-stopped
+
+  api:
+    ports: !reset []
+    restart: unless-stopped
+
+  mcp:
+    ports: !reset []
+    restart: unless-stopped
+
+  frontend:
+    ports: !reset []
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?SITE_DOMAIN must be set in .env}
+      API_DOMAIN: ${API_DOMAIN:?API_DOMAIN must be set in .env}
+      MCP_DOMAIN: ${MCP_DOMAIN:?MCP_DOMAIN must be set in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates and ACME account state; losing them means re-issuing on next boot
+      # and, if it happens often, hitting Let's Encrypt rate limits.
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+      - api
+      - mcp
+
+volumes:
+  caddy_data:
+  caddy_config:
