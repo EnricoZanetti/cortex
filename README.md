@@ -7,6 +7,8 @@ Employees upload and tag documents through a small web UI. The backend parses, c
 embeds them. An AI agent connects to the MCP server and answers questions in natural
 language, grounded in the actual documents, with citations.
 
+**Live demo:** [cortex.enricozanetti.dev](https://cortex.enricozanetti.dev)
+
 ![Cortex architecture diagram](docs/assets/architecture-diagram.svg)
 
 The API and the MCP server are two processes running **the same image** with different
@@ -443,11 +445,11 @@ since exercising it would mean spending money on every test run.
 
 ## Deployment
 
-### Single VM (recommended)
-
-The whole compose stack runs on one Linux VM with Docker, for example an Oracle Cloud
-Always Free Ampere A1 instance (ARM; every image used here is multi-arch).
-`docker-compose.prod.yml` layers a Caddy reverse proxy over the base file: Caddy is the
+The live demo runs the whole compose stack on one Linux VM with Docker: an Oracle Cloud
+Always Free Ampere A1 instance (ARM; every image used here is multi-arch). A single VM won
+over managed free tiers because those either sleep when idle, giving visitors a cold
+start, or expire the free database after a few weeks; here nothing sleeps and nothing
+expires. `docker-compose.prod.yml` layers a Caddy reverse proxy over the base file: Caddy is the
 only container with published ports, obtains HTTPS certificates itself, and routes one
 hostname each to the frontend, the API and the MCP server
 ([deploy/Caddyfile](deploy/Caddyfile)). Postgres, Qdrant and uploads live on Docker
@@ -458,22 +460,29 @@ volumes, and every service restarts after a crash or reboot.
    block (`COMPOSE_FILE`, `SITE_DOMAIN`, `API_DOMAIN`, `MCP_DOMAIN`). Also set
    `NEXT_PUBLIC_API_URL=https://<API_DOMAIN>`, `CORS_ORIGINS=https://<SITE_DOMAIN>`,
    `MCP_ALLOWED_HOSTS=<MCP_DOMAIN>,mcp:*` and a real `POSTGRES_PASSWORD`.
-3. `make up && make seed`, then `./scripts/check_mcp.sh https://<MCP_DOMAIN>/mcp`.
+3. `make up && make seed`, then `./scripts/check_mcp.sh https://<MCP_DOMAIN>/mcp`
+   (plain `make mcp-check` targets `localhost:8080`, which the overlay no longer publishes).
 
-### Render
+After editing `.env`, `docker compose up -d` recreates only the containers whose
+configuration changed; `docker compose restart` would keep the old environment. A change to
+`NEXT_PUBLIC_API_URL` needs `docker compose up -d --build frontend`, since it is baked into
+the client bundle.
 
-`render.yaml` is a Render blueprint deploying the API, the MCP server and the frontend as
-public URLs against managed Postgres and a Qdrant Cloud cluster. Both Python services run
-the same image with different start commands, identical to compose, so local and deployed
-behaviour cannot diverge. Secrets are marked `sync: false` and are entered in the Render
-dashboard, never committed.
+On Oracle Cloud, two firewalls stand in front of the VM and both must allow 80 and 443:
 
-To deploy: create a Qdrant Cloud cluster (free tier is enough), push this repo to GitHub,
-then in Render use **New > Blueprint** pointed at the repo and fill in the `sync: false`
-values when prompted (`OPENAI_API_KEY`, `MCP_API_KEY`, `QDRANT_URL`, `QDRANT_API_KEY`, and
-whichever chat provider keys you want enabled by default).
+- **The subnet's security list**, in the console: an ingress rule with source `0.0.0.0/0`,
+  TCP, *destination* port `80,443`. When this is missing, connections time out.
+- **iptables on the VM itself**: Oracle's Ubuntu images ship an `INPUT` chain ending in a
+  `REJECT` rule, and an ACCEPT added after it never matches. Insert above it:
+  check with `sudo iptables -L INPUT -n --line-numbers`, then
+  `sudo iptables -I INPUT <reject-line> -p tcp --dport 443 -j ACCEPT` (same for 80) and
+  `sudo netfilter-persistent save`.
 
-Since the app is then reachable by anyone with the URL, an operator funds every visitor's
+Free Ampere capacity is often exhausted in popular regions; upgrading the account to Pay As
+You Go (still free within the Always Free limits) gets priority on capacity and also stops
+Oracle reclaiming idle Always Free instances.
+
+Since the deployed app is reachable by anyone with the URL, an operator funds every visitor's
 chat usage by default. `/chat` already accepts an `api_key` field per request and
 `resolve()` in `kb/agent/catalog.py` prefers it over the operator's own key, never
 persisting or logging it server-side; a "bring your own key" UI (a field kept in the

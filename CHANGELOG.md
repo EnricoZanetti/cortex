@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   restart policies on every service.
 
 ### Changed
+- README deployment section now documents the single-VM setup only, with a live demo link
+  and Oracle Cloud firewall notes.
+
+### Removed
+- `render.yaml`: the Render free tier slept when idle and expired its database, so the demo
+  moved to a single always-on VM.
 
 ### Fixed
 
