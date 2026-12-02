@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useAuth } from "../lib/auth-context";
+import { usePathname } from "next/navigation";
 
 const TABS = [
   { href: "/chat", label: "Ask" },
@@ -11,9 +10,6 @@ const TABS = [
 
 export function Nav() {
   const pathname = usePathname();
-  const router = useRouter();
-  const { user, logout, loading } = useAuth();
-
   return (
     <nav className="nav">
       {TABS.map((tab) => (
@@ -25,31 +21,6 @@ export function Nav() {
           {tab.label}
         </Link>
       ))}
-      {!loading && user && (
-        <Link
-          href="/settings"
-          className={pathname === "/settings" ? "nav-tab active" : "nav-tab"}
-        >
-          Settings
-        </Link>
-      )}
-      {!loading && user && (
-        <button
-          type="button"
-          className="link neutral"
-          onClick={() => {
-            logout();
-            router.push("/login");
-          }}
-        >
-          Log out ({user.username})
-        </button>
-      )}
-      {!loading && !user && (
-        <Link href="/login" className={pathname === "/login" ? "nav-tab active" : "nav-tab"}>
-          Log in
-        </Link>
-      )}
     </nav>
   );
 }

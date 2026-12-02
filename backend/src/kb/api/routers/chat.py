@@ -6,20 +6,15 @@ import json
 from collections.abc import AsyncIterator
 from dataclasses import asdict
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session
 
-from kb.agent.catalog import MODELS, MODELS_BY_ID, default_model, is_available
+from kb.agent.catalog import MODELS, default_model, is_available
 from kb.agent.mcp_client import probe
 from kb.agent.service import ChatService
 from kb.api.schemas import ChatHealthOut, ChatModelOut, ChatModelsOut
-from kb.auth.deps import get_current_user
 from kb.config import get_settings
-from kb.db.models import User, UserRole
-from kb.db.repositories import UserRepository
-from kb.db.session import get_db
 from kb.logging import get_logger
 
 logger = get_logger(__name__)
@@ -104,40 +99,13 @@ async def chat_health() -> ChatHealthOut:
 
 
 @router.post("")
-async def chat(
-    request: ChatRequest,
-    user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-) -> StreamingResponse:
+async def chat(request: ChatRequest) -> StreamingResponse:
     """Answer a question, streaming tokens and tool activity as Server-Sent Events.
 
     Streaming is not decoration: a turn that runs several searches takes many
     seconds, and the tool-call events are what let the UI show the agent choosing
     between the search tools while the user waits.
-
-    Quota: a free run is spent only when a paid model runs on the operator's shared
-    provider key (``CHAT_SHARE_SERVER_KEYS=true``), because that is the only turn
-    that costs the operator money. The free model, a turn with the visitor's own
-    ``api_key``, and a paid model the server cannot serve (the turn fails with an
-    actionable error instead) never touch the counter. The admin role (see
-    ``kb.auth.bootstrap``) is exempt entirely: it is the account meant to be handed
-    out for demos. Everyone else is rejected once exhausted rather than silently
-    charged to the operator's account.
     """
-    using_own_key = bool((request.api_key or "").strip())
-    spec = MODELS_BY_ID.get(request.model)
-    on_operator_paid_key = (
-        spec is not None and not spec.is_free and not using_own_key and is_available(spec)
-    )
-    needs_quota = user.role != UserRole.ADMIN and on_operator_paid_key
-    if needs_quota and not UserRepository(db).decrement_free_run(user.id):
-        raise HTTPException(
-            status_code=status.HTTP_402_PAYMENT_REQUIRED,
-            detail=(
-                "Your free trial runs are used up. Add your own API key in Settings "
-                "to keep chatting."
-            ),
-        )
 
     async def event_stream() -> AsyncIterator[str]:
         messages = [message.model_dump() for message in request.messages]

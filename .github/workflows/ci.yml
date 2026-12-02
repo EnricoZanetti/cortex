@@ -30,8 +30,6 @@ jobs:
       # network egress -- tests stay fast, free and deterministic.
       EMBEDDING_PROVIDER: hash
       MCP_API_KEY: ci-test-key
-      # Required by Settings since login landed; alembic's env.py loads Settings too.
-      JWT_SECRET_KEY: ci-test-jwt-secret
       DATABASE_URL: postgresql+psycopg://kb:kb@localhost:5432/kb
       QDRANT_URL: http://localhost:6333
       STORAGE_DIR: /tmp/kb-uploads

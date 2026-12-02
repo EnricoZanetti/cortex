@@ -24,6 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and Oracle Cloud firewall notes.
 
 ### Removed
+- The chat login (signup, login, settings pages, JWT sessions and the free-run quota),
+  which arrived by merging the `dev` branch. The demo is meant to work without an account;
+  the free default model and bring-your-own-key already cover cost control. A new
+  migration drops the `users` table; `JWT_SECRET_KEY`, `ADMIN_*` and `FREE_RUNS_PER_USER`
+  are no longer read.
+
+### Removed
 - `render.yaml`: the Render free tier slept when idle and expired its database, so the demo
   moved to a single always-on VM.
 

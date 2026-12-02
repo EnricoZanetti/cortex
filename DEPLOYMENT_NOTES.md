@@ -158,6 +158,6 @@ Connect: `ssh -i C:\Users\enric\.ssh\cortex-vm.key ubuntu@158.180.237.80`
 12. [x] Update the README deploy section (live demo link, Oracle firewall tips, Render section
         dropped). [x] `render.yaml` deleted.
 13. [ ] Tear down the Render services and the Qdrant Cloud cluster once the VM is live.
-14. [ ] Add `JWT_SECRET_KEY` (`openssl rand -hex 32`) to the VM's `.env` before deploying the
-        login feature: compose refuses to start the API without it. Optionally set
-        `ADMIN_EMAIL`/`ADMIN_PASSWORD` for a demo login.
+14. [x] ~~Add `JWT_SECRET_KEY` to the VM's `.env` for the login feature.~~ Obsolete: the login
+        was removed on 2026-12-02. `JWT_SECRET_KEY`, `JWT_EXPIRES_MINUTES`, `FREE_RUNS_PER_USER`
+        and `ADMIN_*` can be deleted from the VM's `.env`; nothing reads them any more.
