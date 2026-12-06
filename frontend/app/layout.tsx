@@ -1,11 +1,30 @@
 import type { Metadata } from "next";
+import { DM_Mono, Instrument_Sans } from "next/font/google";
+import { Suspense } from "react";
 import "./globals.css";
-import { Nav } from "./nav";
+import { HealthProvider } from "./health";
+import { Sidebar } from "./sidebar";
+
+const sans = Instrument_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-sans",
+});
+
+const mono = DM_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500"],
+  variable: "--font-mono",
+});
 
 export const metadata: Metadata = {
   title: "Cortex: Knowledge Base",
   description:
     "Ask questions in natural language, and manage the documents the assistant searches.",
+};
+
+export const viewport = {
+  themeColor: "#161c1a",
 };
 
 export default function RootLayout({
@@ -14,25 +33,18 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
+    // Browser extensions add attributes to <html> before hydration; that is not ours to fix.
+    <html lang="en" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>
       <body>
-        <header className="header">
-          <div>
-            <h1>Cortex</h1>
-            <p>
-              Ask questions in plain language. Answers are grounded in the uploaded
-              documents and retrieved through the MCP server.
-            </p>
+        <HealthProvider>
+          <div className="app">
+            {/* The sidebar reads the URL's tag filter; Suspense keeps the pages static. */}
+            <Suspense fallback={<aside className="side" />}>
+              <Sidebar />
+            </Suspense>
+            {children}
           </div>
-          <Nav />
-        </header>
-        <main className="container">{children}</main>
-        <footer className="footer">
-          Built by{" "}
-          <a href="https://enricozanetti.dev" target="_blank" rel="noopener noreferrer">
-            ezan
-          </a>
-        </footer>
+        </HealthProvider>
       </body>
     </html>
   );
