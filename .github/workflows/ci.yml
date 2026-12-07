@@ -118,11 +118,16 @@ jobs:
           KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          # A key pasted into the secret from Windows can carry CRLF line endings, which
+          # OpenSSH rejects as "error in libcrypto"; strip them, then fail early and clearly
+          # if what remains is still not a readable private key.
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
+          ssh-keygen -y -P '' -f ~/.ssh/deploy_key > /dev/null \
+            || { echo "::error::DEPLOY_SSH_KEY is not a valid unencrypted private key"; exit 1; }
           # A pinned host key rather than ssh-keyscan at deploy time, which would trust
           # whatever answers on that address.
-          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
 
       - name: Pull and rebuild on the VM
         env:
