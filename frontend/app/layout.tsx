@@ -1,19 +1,24 @@
 import type { Metadata } from "next";
-import { DM_Mono, Instrument_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import { Suspense } from "react";
 import "./globals.css";
 import { HealthProvider } from "./health";
 import { Sidebar } from "./sidebar";
 
-const sans = Instrument_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
+// Self-hosted rather than next/font/google, which downloads the files during `next build`:
+// a Google Fonts timeout on the build machine then fails the whole deploy.
+// Files from Fontsource (OFL-1.1), Latin subset only.
+const sans = localFont({
+  src: "./fonts/instrument-sans-latin-wght-normal.woff2",
+  weight: "400 700",
   variable: "--font-sans",
 });
 
-const mono = DM_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
+const mono = localFont({
+  src: [
+    { path: "./fonts/dm-mono-latin-400-normal.woff2", weight: "400" },
+    { path: "./fonts/dm-mono-latin-500-normal.woff2", weight: "500" },
+  ],
   variable: "--font-mono",
 });
 
